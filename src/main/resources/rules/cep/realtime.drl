@@ -1,0 +1,102 @@
+package rs.ftn.sbz.poker.rules.cep;
+
+import rs.ftn.sbz.poker.event.*;
+import rs.ftn.sbz.poker.model.ActionType;
+import rs.ftn.sbz.poker.model.PlayerStat;
+import rs.ftn.sbz.poker.model.BluffFrequencyAnomaly;
+
+// =====================================================================
+//  CEP - detekcija obrazaca u realnom vremenu (stream mode, pseudo clock)
+// =====================================================================
+
+declare PotLost
+    @role(event)
+    @timestamp(ts)
+end
+
+declare PotWon
+    @role(event)
+    @timestamp(ts)
+end
+
+declare PlayerAction
+    @role(event)
+    @timestamp(ts)
+end
+
+declare ShowdownEvent
+    @role(event)
+    @timestamp(ts)
+end
+
+// 3.4.1 Tilt: veliki gubitak pa 3+ atipicne akcije u narednih 15 min
+rule "Detect own tilt after big loss"
+when
+    $loss : PotLost(player == "self", amount > 50)
+    Number(intValue >= 3) from accumulate(
+        $a : PlayerAction(player == "self", this after[0s, 15m] $loss, atypicalForPlayer == true),
+        count($a))
+    not TiltAlert(player == "self")
+then
+    insert(new TiltAlert("self", "Moguc tilt - proveri da li je odluka racionalna."));
+end
+
+// 3.4.2 Heater: 3+ velika dobitka u 30 min
+rule "Detect heater"
+when
+    Number(intValue >= 3) from accumulate(
+        $w : PotWon(player == "self", amount > 50) over window:time(30m),
+        count($w))
+    not HeaterAlert(player == "self")
+then
+    insert(new HeaterAlert("self", "Heater: 3+ velika dobitka u kratkom periodu - oprez sa over-confidence."));
+end
+
+// 3.4.2 Cooler: 3+ velika gubitka u 30 min
+rule "Detect cooler"
+when
+    Number(intValue >= 3) from accumulate(
+        $l : PotLost(player == "self", amount > 50) over window:time(30m),
+        count($l))
+    not CoolerAlert(player == "self")
+then
+    insert(new CoolerAlert("self", "Cooler: 3+ velika gubitka u kratkom periodu - drzi disciplinu."));
+end
+
+// 3.4.4 Sumnjivo bot-like ponasanje: prosek vremena odluke < 1.5s u poslednjih 20 akcija
+rule "Detect suspicious bot-like behavior"
+when
+    PlayerAction($p : player, player != "self")
+    Number(intValue >= 20) from accumulate(
+        $c : PlayerAction(player == $p) over window:length(20),
+        count($c))
+    Number(doubleValue < 1500.0) from accumulate(
+        $a : PlayerAction(player == $p) over window:length(20),
+        average($a.getDecisionMillis()))
+    not SuspiciousBehaviorAlert(player == $p)
+then
+    insert(new SuspiciousBehaviorAlert($p, "Prosecno vreme odluke < 1.5s u poslednjih 20 akcija - moguc bot."));
+end
+
+// 3.4.3 Promena stila protivnika: VPIP u skorasnjem prozoru odstupa od proseka
+rule "Detect opponent style shift"
+when
+    PlayerStat($p : player, name == "VPIP_RECENT", $recent : value)
+    PlayerStat(player == $p, name == "VPIP", $base : value)
+    eval(Math.abs($recent - $base) >= 10.0)
+    not OpponentStyleShift(player == $p)
+then
+    insert(new OpponentStyleShift($p, "VPIP u poslednjih 30 ruku znacajno odstupa od proseka - moguc tilt ili promena strategije."));
+end
+
+// 3.4.5 Bluff frequency anomaly: 3+ blefa u poslednjih 6 showdown-a
+rule "Detect bluff frequency anomaly"
+when
+    ShowdownEvent($p : player)
+    Number(intValue >= 3) from accumulate(
+        $s : ShowdownEvent(player == $p, bluff == true) over window:length(6),
+        count($s))
+    not BluffFrequencyAnomaly(player == $p)
+then
+    insert(new BluffFrequencyAnomaly($p));
+end
