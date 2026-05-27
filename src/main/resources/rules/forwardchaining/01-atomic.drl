@@ -1,0 +1,61 @@
+package rs.ftn.sbz.poker.rules.forwardchaining;
+
+import rs.ftn.sbz.poker.model.*;
+import rs.ftn.sbz.poker.util.HandEvaluator;
+import rs.ftn.sbz.poker.util.DrawDetector;
+import rs.ftn.sbz.poker.util.BoardTextureClassifier;
+
+// =====================================================================
+//  NIVO 1 - atomski zakljucci (Hand + Board -> HandStrength, Draw,
+//           BoardTexture, PotOdds, StackToPotRatio)
+// =====================================================================
+
+rule "EvaluateHandStrength"
+when
+    $h : Hand($player : player)
+    $b : Board()
+    not HandStrength(player == $player)
+then
+    HandCategory cat = HandEvaluator.evaluate($h, $b);
+    insert(new HandStrength($player, cat));
+end
+
+rule "DetectDraws"
+when
+    $h : Hand($player : player)
+    $b : Board()
+    not Draw(player == $player)
+then
+    for (Draw d : DrawDetector.detect($h, $b)) {
+        insert(d);
+    }
+end
+
+rule "ClassifyBoardTexture"
+when
+    $b : Board()
+    not BoardTexture()
+then
+    insert(BoardTextureClassifier.classify($b));
+end
+
+// Minimalni equity za call: toCall / (pot + 2*toCall)
+rule "ComputePotOdds"
+when
+    Pot($p : size)
+    Action(type in (ActionType.BET, ActionType.RAISE), $call : size)
+    not PotOdds()
+then
+    double required = $call / ($p + 2.0 * $call);
+    insert(new PotOdds(required));
+end
+
+// SPR = stack / pot
+rule "ComputeStackToPotRatio"
+when
+    Pot($p : size, size > 0)
+    Stack($player : player, $st : size)
+    not StackToPotRatio(player == $player)
+then
+    insert(new StackToPotRatio($player, $st / $p));
+end
