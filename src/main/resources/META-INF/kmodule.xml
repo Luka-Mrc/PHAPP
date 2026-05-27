@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kmodule xmlns="http://www.drools.org/xsd/kmodule">
+
+    <!--
+      decisionKB: forward chaining (preporuka akcije), accumulate (statistike)
+      i backward chaining (profil protivnika). Cloud mode - bez vremenske dimenzije.
+    -->
+    <kbase name="decisionKB" default="true" eventProcessingMode="cloud"
+           packages="rs.ftn.sbz.poker.rules.forwardchaining,rs.ftn.sbz.poker.rules.accumulate,rs.ftn.sbz.poker.rules.backwardchaining">
+        <ksession name="decisionSession" default="true"/>
+    </kbase>
+
+    <!--
+      cepKB: CEP pravila (tilt, heater/cooler, bot, style shift, bluff anomaly).
+      Stream mode + pseudo clock da bi testovi mogli da pomeraju vreme.
+    -->
+    <kbase name="cepKB" eventProcessingMode="stream"
+           packages="rs.ftn.sbz.poker.rules.cep">
+        <ksession name="cepSession" clockType="pseudo"/>
+    </kbase>
+
+</kmodule>
