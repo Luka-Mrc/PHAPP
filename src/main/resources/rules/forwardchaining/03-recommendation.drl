@@ -1,0 +1,72 @@
+package rs.ftn.sbz.poker.rules.forwardchaining;
+
+import rs.ftn.sbz.poker.model.*;
+
+// =====================================================================
+//  NIVO 3 - finalna preporuka (Recommendation)
+// =====================================================================
+
+rule "RaiseForValueOnStrongSpot"
+when
+    SituationCategory($player : player, type == SpotType.STRONG_VALUE_SPOT)
+    Position(player == $player, type in (PositionType.LATE, PositionType.BUTTON))
+    BoardTexture(type == TextureType.SEMI_WET)
+    Pot($p : size)
+    not Recommendation(player == $player)
+then
+    double size = 2.5 * $p;
+    insert(new Recommendation($player, ActionType.RAISE, size,
+        "Imas jaku value ruku u poziciji na semi-wet board-u protiv tight-agresivnog protivnika. "
+        + "Raise od ~2.5x pot (" + Math.round(size) + ") je value akcija jer protivnik moze platiti slabijim rukama."));
+end
+
+rule "SmallValueBetOnDryBoard"
+when
+    SituationCategory($player : player, type == SpotType.STRONG_VALUE_SPOT)
+    BoardTexture(type == TextureType.DRY)
+    Pot($p : size)
+    not Recommendation(player == $player)
+then
+    double size = 0.33 * $p;
+    insert(new Recommendation($player, ActionType.BET, size,
+        "Jaka ruka na suvom board-u. Manji value bet (~0.33x pot = " + Math.round(size) + ") cilja tanak call."));
+end
+
+rule "MinRaiseSemiBluff"
+when
+    SituationCategory($player : player, type == SpotType.SEMI_BLUFF_SPOT)
+    StackToPotRatio(player == $player, spr > 4.0)
+    Pot($p : size)
+    not Recommendation(player == $player)
+then
+    double size = 2.0 * $p;
+    insert(new Recommendation($player, ActionType.RAISE, size,
+        "Semi-bluff sa jakim draw-om i dubokim stack-ovima. Raise (~2x pot = " + Math.round(size) + ") gradi pot i ima fold equity."));
+end
+
+rule "CallAsBluffCatch"
+when
+    SituationCategory($player : player, type == SpotType.BLUFF_CATCH_SPOT)
+    not Recommendation(player == $player)
+then
+    insert(new Recommendation($player, ActionType.CALL, 0,
+        "Marginalna ruka protiv protivnika sa povecanom frekvencijom blefa - call kao bluff catch."));
+end
+
+rule "CheckTrapOnTrapSpot"
+when
+    SituationCategory($player : player, type == SpotType.TRAP_SPOT)
+    not Recommendation(player == $player)
+then
+    insert(new Recommendation($player, ActionType.CHECK, 0,
+        "Nut ruka na suvom board-u - check (trap) da bi protivnik blefirao ili nastavio sa slabijom rukom."));
+end
+
+rule "FoldOnFoldSpot"
+when
+    SituationCategory($player : player, type == SpotType.FOLD_SPOT)
+    not Recommendation(player == $player)
+then
+    insert(new Recommendation($player, ActionType.FOLD, 0,
+        "Slaba ruka bez draw-a protiv agresije tight protivnika - fold."));
+end
