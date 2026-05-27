@@ -1,0 +1,74 @@
+package rs.ftn.sbz.poker.rules.forwardchaining;
+
+import rs.ftn.sbz.poker.model.*;
+
+// =====================================================================
+//  NIVO 2 - kategorija situacije (SituationCategory)
+//  Salience odredjuje prioritet kada vise spot-ova moze da se poklopi.
+// =====================================================================
+
+// Nut ruka na suvom board-u -> TRAP
+rule "IdentifyTrapSpot"
+    salience 50
+when
+    HandStrength($player : player,
+        category in (HandCategory.FULL_HOUSE, HandCategory.QUADS, HandCategory.STRAIGHT_FLUSH))
+    BoardTexture(type == TextureType.DRY)
+    not SituationCategory(player == $player)
+then
+    insert(new SituationCategory($player, SpotType.TRAP_SPOT));
+end
+
+// Jaka made hand + povoljna tekstura + profil protivnika -> STRONG_VALUE
+rule "IdentifyValueSpot"
+    salience 40
+when
+    HandStrength($player : player,
+        category in (HandCategory.TWO_PAIR_TOP_TWO, HandCategory.THREE_OF_A_KIND,
+                     HandCategory.STRAIGHT, HandCategory.FLUSH,
+                     HandCategory.FULL_HOUSE, HandCategory.QUADS, HandCategory.STRAIGHT_FLUSH))
+    Position(player == $player, type in (PositionType.LATE, PositionType.BUTTON))
+    BoardTexture(type in (TextureType.DRY, TextureType.SEMI_WET))
+    OpponentProfile(type in (ProfileType.TAG, ProfileType.NIT, ProfileType.CALLING_STATION))
+    not SituationCategory(player == $player)
+then
+    insert(new SituationCategory($player, SpotType.STRONG_VALUE_SPOT));
+end
+
+// Draw + pozicija + malo protivnika -> SEMI_BLUFF
+rule "IdentifySemiBluffSpot"
+    salience 30
+when
+    Draw($player : player,
+        type in (DrawType.FLUSH_DRAW, DrawType.OPEN_ENDED_STRAIGHT_DRAW, DrawType.COMBO_DRAW))
+    Position(player == $player, type in (PositionType.LATE, PositionType.BUTTON))
+    TableState(activePlayers <= 2)
+    not SituationCategory(player == $player)
+then
+    insert(new SituationCategory($player, SpotType.SEMI_BLUFF_SPOT));
+end
+
+// Marginalna ruka protiv protivnika koji cesto blefira -> BLUFF_CATCH
+rule "IdentifyBluffCatchSpot"
+    salience 30
+when
+    HandStrength($player : player, category in (HandCategory.PAIR, HandCategory.TWO_PAIR))
+    Action(type in (ActionType.BET, ActionType.RAISE), $opp : player, player != $player)
+    BluffFrequencyAnomaly(player == $opp)
+    not SituationCategory(player == $player)
+then
+    insert(new SituationCategory($player, SpotType.BLUFF_CATCH_SPOT));
+end
+
+// Slaba ruka bez draw-a protiv agresije tight protivnika -> FOLD
+rule "IdentifyFoldSpot"
+    salience 20
+when
+    HandStrength($player : player, category == HandCategory.HIGH_CARD)
+    not Draw(player == $player)
+    Action(type in (ActionType.BET, ActionType.RAISE), $opp : player, player != $player)
+    OpponentProfile(player == $opp, type in (ProfileType.TAG, ProfileType.NIT))
+    not SituationCategory(player == $player)
+then
+    insert(new SituationCategory($player, SpotType.FOLD_SPOT));
+end
