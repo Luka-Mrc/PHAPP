@@ -1,0 +1,80 @@
+package rs.ftn.sbz.poker.rules.accumulate;
+
+import rs.ftn.sbz.poker.model.*;
+
+// =====================================================================
+//  ACCUMULATE - statistike protivnika nad odigranim rukama (PlayedHand)
+//  i akcijama (Action). Racuna se za svakog Player-a kao "seme".
+// =====================================================================
+
+// VPIP = % ruku u kojima je igrac dobrovoljno stavio novac
+rule "Compute VPIP"
+when
+    Player($name : name)
+    $total : Number(intValue >= 10) from accumulate(
+        $h : PlayedHand(player == $name),
+        count($h))
+    $vol : Number() from accumulate(
+        $v : PlayedHand(player == $name, voluntaryPutIn == true),
+        count($v))
+    not PlayerStat(player == $name, name == "VPIP")
+then
+    insert(new PlayerStat($name, "VPIP", (100.0 * $vol.intValue()) / $total.intValue()));
+end
+
+// PFR = % preflop raise-ova
+rule "Compute PFR"
+when
+    Player($name : name)
+    $total : Number(intValue >= 10) from accumulate(
+        $h : PlayedHand(player == $name),
+        count($h))
+    $raises : Number() from accumulate(
+        $r : PlayedHand(player == $name, preflopRaise == true),
+        count($r))
+    not PlayerStat(player == $name, name == "PFR")
+then
+    insert(new PlayerStat($name, "PFR", (100.0 * $raises.intValue()) / $total.intValue()));
+end
+
+// 3-bet % = % re-raise-ova pre flopa
+rule "Compute 3-bet percentage"
+when
+    Player($name : name)
+    $total : Number(intValue >= 10) from accumulate(
+        $h : PlayedHand(player == $name),
+        count($h))
+    $tb : Number() from accumulate(
+        $t : PlayedHand(player == $name, threeBet == true),
+        count($t))
+    not PlayerStat(player == $name, name == "THREE_BET")
+then
+    insert(new PlayerStat($name, "THREE_BET", (100.0 * $tb.intValue()) / $total.intValue()));
+end
+
+// AF = (bet + raise) / call
+rule "Compute AF"
+when
+    Player($name : name)
+    $aggr : Number() from accumulate(
+        $a : Action(player == $name, type in (ActionType.BET, ActionType.RAISE)),
+        count($a))
+    $calls : Number(intValue > 0) from accumulate(
+        $c : Action(player == $name, type == ActionType.CALL),
+        count($c))
+    not PlayerStat(player == $name, name == "AF")
+then
+    insert(new PlayerStat($name, "AF", ((double) $aggr.intValue()) / $calls.intValue()));
+end
+
+// Broj analiziranih ruku (za pouzdanost profila)
+rule "Record number of hands"
+when
+    Player($name : name)
+    $total : Number(intValue >= 1) from accumulate(
+        $h : PlayedHand(player == $name),
+        count($h))
+    not PlayerStat(player == $name, name == "HANDS")
+then
+    insert(new PlayerStat($name, "HANDS", $total.intValue()));
+end
