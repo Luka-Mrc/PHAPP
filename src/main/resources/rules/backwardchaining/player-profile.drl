@@ -1,0 +1,84 @@
+package rs.ftn.sbz.poker.rules.backwardchaining;
+
+import rs.ftn.sbz.poker.model.*;
+
+// =====================================================================
+//  BACKWARD CHAINING - klasifikacija profila protivnika.
+//  Cilj: dokazati isPlayerType(player, type). Sistem enumerise tipove
+//  preko ProfileRange cinjenica i proverava da li sve statistike upadaju
+//  u odgovarajuce opsege.
+// =====================================================================
+
+// --- Domensko znanje: opsezi statistika po profilu ---
+rule "Init profile ranges"
+    salience 100
+when
+    not ProfileRange()
+then
+    // TAG: tight-aggressive
+    insert(new ProfileRange("TAG", "VPIP", 15, 22));
+    insert(new ProfileRange("TAG", "PFR", 12, 20));
+    insert(new ProfileRange("TAG", "AF", 2.0, 3.5));
+    // LAG: loose-aggressive
+    insert(new ProfileRange("LAG", "VPIP", 25, 100));
+    insert(new ProfileRange("LAG", "PFR", 20, 100));
+    insert(new ProfileRange("LAG", "AF", 3.0, 100));
+    // NIT: veoma tight i pasivan
+    insert(new ProfileRange("NIT", "VPIP", 0, 12));
+    insert(new ProfileRange("NIT", "PFR", 0, 9));
+    insert(new ProfileRange("NIT", "AF", 0, 100));
+    // CALLING_STATION: loose-passive
+    insert(new ProfileRange("CALLING_STATION", "VPIP", 25, 100));
+    insert(new ProfileRange("CALLING_STATION", "PFR", 0, 10));
+    insert(new ProfileRange("CALLING_STATION", "AF", 0, 1.5));
+    // MANIAC: ekstremno agresivan
+    insert(new ProfileRange("MANIAC", "VPIP", 35, 100));
+    insert(new ProfileRange("MANIAC", "PFR", 25, 100));
+    insert(new ProfileRange("MANIAC", "AF", 3.5, 100));
+end
+
+// --- Backward chaining upiti ---
+
+// Da li statistika sName igraca pName upada u opseg profila pType
+query hasStatInRange(String pName, String pType, String sName)
+    PlayerStat(player == pName, name == sName, $v : value)
+    ProfileRange(profile == pType, stat == sName, $min : min, $max : max)
+    eval($v >= $min && $v <= $max)
+end
+
+query hasVPIPInRange(String pName, String pType)
+    hasStatInRange(pName, pType, "VPIP";)
+end
+
+query hasPFRInRange(String pName, String pType)
+    hasStatInRange(pName, pType, "PFR";)
+end
+
+query hasAFInRange(String pName, String pType)
+    hasStatInRange(pName, pType, "AF";)
+end
+
+query hasEnoughHands(String pName)
+    PlayerStat(player == pName, name == "HANDS", value >= 30)
+end
+
+// Glavni upit: igrac pripada tipu ako sve statistike upadaju u opsege
+query isPlayerType(String pName, String pType)
+    hasVPIPInRange(pName, pType;)
+    hasPFRInRange(pName, pType;)
+    hasAFInRange(pName, pType;)
+    hasEnoughHands(pName;)
+end
+
+// --- Pravilo koje pokrece backward chaining i ubacuje profil ---
+rule "Classify opponent profile"
+when
+    Player($name : name)
+    isPlayerType($name, $type;)
+    PlayerStat(player == $name, name == "HANDS", $hands : value)
+    not OpponentProfile(player == $name)
+then
+    Confidence conf = $hands >= 300 ? Confidence.HIGH
+                    : ($hands >= 100 ? Confidence.MEDIUM : Confidence.LOW);
+    insert(new OpponentProfile($name, ProfileType.valueOf($type), conf));
+end
