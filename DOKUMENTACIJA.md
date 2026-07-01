@@ -4,20 +4,23 @@ Predmet: *Sistemi bazirani na znanju*, 2025/2026.
 Autor: Luka Marić RA 154/2022
 
 Ovaj dokument opisuje **šta je implementirano** i **kako sistem radi**. Implementiran
-je modul baze znanja: domenski model, `.drl` pravila i JUnit testovi. Spring Boot,
-REST i baza nisu deo ovog modula (model i pravila su organizovani tako da se kasnije
-lako uključe u servisni sloj).
+je Spring Boot REST backend iznad baze znanja: domenski model, `.drl` pravila,
+servisni sloj, REST kontroler i JUnit testovi. PostgreSQL perzistencija i
+Angular/React frontend nisu deo ove verzije.
 
 ---
 
 ## 1. Pregled
 
-Sistem pretvara stanje poker ruke i istoriju protivnika u **eksplicitnu preporuku
+Sistem pretvara JSON opis poker ruke i istorije protivnika u **eksplicitnu preporuku
 akcije** (fold / check / call / raise sa veličinom), uz **profil protivnika** i
-**upozorenja u realnom vremenu**. Realizovan je kroz četiri Drools mehanizma:
+**upozorenja u realnom vremenu**. REST sloj kreira novu Drools sesiju po zahtevu,
+ubacuje činjenice i vraća izvedene činjenice kao odgovor. Realizovan je kroz četiri
+Drools mehanizma:
 
 1. **Forward chaining** — lančano zaključivanje od karata do preporuke (3 nivoa).
-2. **Accumulate** — računanje statistika protivnika (VPIP, PFR, AF, 3-bet%).
+2. **Accumulate** — računanje statistika protivnika (VPIP, PFR, AF, 3-bet%,
+   fold-to-3-bet%, c-bet%, WTSD%, avg raise ratio).
 3. **Backward chaining** — dokazivanje da protivnik pripada profilu (`isPlayerType`).
 4. **CEP** — detekcija obrazaca kroz vreme (tilt, heater/cooler, bot, style shift, bluff anomaly).
 
@@ -26,6 +29,7 @@ akcije** (fold / check / call / raise sa veličinom), uz **profil protivnika** i
 | Komponenta | Izbor |
 |---|---|
 | Rule engine | Drools / KIE 10.2.0 |
+| Aplikativni sloj | Spring Boot REST |
 | Jezik | Java (release 17, pokrenuto na JDK 24) |
 | Build | Maven |
 | Testovi | JUnit 5 (Jupiter) + Drools KieSession |
@@ -45,7 +49,7 @@ akcije** (fold / check / call / raise sa veličinom), uz **profil protivnika** i
                                                                  ▼
                                                           Recommendation  ──▶  PREPORUKA + OBRAZLOŽENJE
 
-  Player + PlayedHand + Action  ──(accumulate)──▶  PlayerStat (VPIP/PFR/AF/3bet/HANDS)
+  Player + PlayedHand + Action  ──(accumulate)──▶  PlayerStat (VPIP/PFR/AF/3bet/F3B/CBET/WTSD/AVG/HANDS)
                                                           │
                                             (backward chaining: isPlayerType)
                                                           ▼
@@ -61,6 +65,21 @@ Sistem koristi **dve KIE baze** (vidi `kmodule.xml`):
 - `cepKB` — *stream* mod sa *pseudo clock*-om; sadrži CEP pravila (vremenska dimenzija,
   testovi mogu ručno da pomeraju vreme).
 
+### REST tok
+
+Spring Boot aplikacija iz paketa `app/` izlaže REST API preko `PokerAdvisorController`:
+
+| Endpoint | Ulaz | Izlaz |
+|---|---|---|
+| `GET /api/advisor/health` | - | status aplikacije |
+| `POST /api/advisor/recommendation` | trenutna ruka, board, pot, akcije, profili/statistike | preporuka, izvedene činjenice i statistike |
+| `POST /api/advisor/profile` | istorijske ruke i akcije jednog igrača | `PlayerStat` mapa i `OpponentProfile` |
+| `POST /api/advisor/alerts` | CEP događaji i opcione statistike | liste alert činjenica |
+
+Svaki zahtev dobija novu `KieSession`, tako da radna memorija ne curi između poziva.
+Za CEP endpoint događaji se sortiraju po timestamp-u i pseudo clock se pomera do
+vremena događaja pre umetanja činjenice.
+
 ---
 
 ## 3. Struktura projekta
@@ -71,6 +90,8 @@ PHAPP/
 ├── README.md                       Kratko uputstvo
 ├── DOKUMENTACIJA.md                Ovaj dokument
 ├── src/main/java/rs/ftn/sbz/poker/
+│   ├── app/                        Spring Boot aplikacija i KIE konfiguracija
+│   ├── api/                        REST kontroler, servis i DTO klase
 │   ├── model/                      Domenske činjenice (32 klase/enuma)
 │   ├── event/                      CEP događaji i alerti (9 klasa)
 │   └── util/                       Poker logika u Javi (3 klase)
@@ -104,7 +125,7 @@ PHAPP/
 | `Street` | PREFLOP, FLOP, TURN, RIVER |
 | `PositionType` | EARLY, MIDDLE, LATE, BUTTON, BLINDS |
 | `ActionType` | FOLD, CHECK, CALL, BET, RAISE |
-| `HandCategory` | HIGH_CARD … STRAIGHT_FLUSH (sa `strength` rangom), uključujući `TWO_PAIR_TOP_TWO` |
+| `HandCategory` | HIGH_CARD … ROYAL_FLUSH (sa `strength` rangom), uključujući `TWO_PAIR_TOP_TWO` |
 | `DrawType` | FLUSH_DRAW, OPEN_ENDED_STRAIGHT_DRAW, GUTSHOT, COMBO_DRAW |
 | `TextureType` | DRY, SEMI_WET, WET |
 | `SpotType` | STRONG_VALUE_SPOT, SEMI_BLUFF_SPOT, BLUFF_CATCH_SPOT, TRAP_SPOT, FOLD_SPOT |
@@ -214,10 +235,15 @@ nad `PlayedHand` i `Action` činjenicama:
 - **VPIP** = `count(PlayedHand voluntaryPutIn) / count(PlayedHand) · 100`
 - **PFR** = `count(PlayedHand preflopRaise) / count(PlayedHand) · 100`
 - **3-bet%** = `count(PlayedHand threeBet) / count(PlayedHand) · 100`
+- **Fold-to-3-bet%** = `count(facedThreeBet && foldedToThreeBet) / count(facedThreeBet) · 100`
+- **C-bet%** = `count(continuationBetOpportunity && continuationBet) / count(continuationBetOpportunity) · 100`
+- **WTSD%** = `count(wentToShowdown) / count(PlayedHand) · 100`
 - **AF** = `count(Action BET/RAISE) / count(Action CALL)`
+- **Avg raise ratio** = `average(Action.size / Action.potBefore)` za raise akcije
 - **HANDS** = `count(PlayedHand)` (broj ruku → pouzdanost profila)
 
-VPIP/PFR/3-bet zahtevaju ≥ 10 ruku; AF zahteva bar jedan call (deljenje nulom).
+VPIP/PFR/3-bet/WTSD zahtevaju ≥ 10 ruku; AF zahteva bar jedan call, a procenti
+zasnovani na prilikama zahtevaju bar jednu takvu priliku.
 Rezultati se umeću kao `PlayerStat(player, name, value)`.
 
 > Napomena: koristi se accumulate **bez** `window:length` (cloud mod) — računa nad svim
@@ -303,10 +329,16 @@ Ulaz: Marko `As Ks`, board `Ah 7d 2c Kc` (TURN), BUTTON, pot 100, Petar RAISE 80
 ## 8. Pokretanje
 
 ```bash
+mvn spring-boot:run
+```
+
+Testovi:
+
+```bash
 mvn test
 ```
 
-Zahtevi: JDK 17+ (testirano na JDK 24), internet za prvi build (povlači Drools 10.2.0).
+Zahtevi: JDK 17+ (testirano na JDK 24), internet za prvi build (povlači Spring Boot i Drools 10.2.0).
 U `pom.xml` je `--add-opens` u surefire konfiguraciji zbog stroge enkapsulacije na novom JDK.
 
 ---
@@ -315,6 +347,7 @@ U `pom.xml` je `--add-opens` u surefire konfiguraciji zbog stroge enkapsulacije 
 
 | # | Funkcionalni zahtev (spec.) | Gde je realizovano |
 |---|---|---|
+| 1 | Unos trenutne ruke | `POST /api/advisor/recommendation` |
 | 3 | Evaluacija jačine ruke | `HandEvaluator` + `EvaluateHandStrength` |
 | 4 | Klasifikacija teksture boarda | `BoardTextureClassifier` + `ClassifyBoardTexture` |
 | 5 | Pot odds, SPR | `ComputePotOdds`, `ComputeStackToPotRatio` |
@@ -325,8 +358,8 @@ U `pom.xml` je `--add-opens` u surefire konfiguraciji zbog stroge enkapsulacije 
 | 10 | Tilt i promena stila (CEP) | `Detect own tilt...`, `Detect opponent style shift` |
 | 11 | Bot-like ponašanje (vreme odluke) | `Detect suspicious bot-like behavior` |
 
-Zahtevi 1–2 (unos ruke / import hand history), 12 (korisnički template-i) i 13 (izveštaji)
-pripadaju aplikativnom/UI sloju koji nije deo ovog modula baze znanja.
+Zahtev 2 (import hand history fajlova), 12 (korisnički template-i) i 13 (izveštaji)
+nisu implementirani u ovoj verziji. PostgreSQL i Angular/React frontend takođe nisu dodati.
 
 ---
 
@@ -335,8 +368,10 @@ pripadaju aplikativnom/UI sloju koji nije deo ovog modula baze znanja.
 - **Accumulate bez sliding window-a** (objašnjeno u 6.2).
 - **Forward i CEP koriste odvojene KIE baze** (cloud vs stream). U specifikaciji su
   prikazani zajedno; razdvajanje je praktično jer CEP zahteva stream mod i clock.
+- **Nema PostgreSQL perzistencije i Angular/React frontenda**; aplikativni deo je
+  implementiran kao Spring Boot REST API.
+- **Nema importera hand history fajlova, korisničkih template pravila i izveštaja**.
 - Poker evaluacija pokriva standardne kategorije; egzotični rubni slučajevi (npr. wheel
   straight kao deo open-ended draw-a) tretiraju se pojednostavljeno.
 - Profili imaju delom preklapajuće opsege (npr. LAG i MANIAC u ekstremu); za jednoznačnu
   klasifikaciju koriste se ulazi koji upadaju u tačno jedan profil.
-```
