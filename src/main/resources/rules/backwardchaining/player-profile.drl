@@ -78,7 +78,39 @@ when
     PlayerStat(player == $name, name == "HANDS", $hands : value)
     not OpponentProfile(player == $name)
 then
-    Confidence conf = $hands >= 300 ? Confidence.HIGH
-                    : ($hands >= 100 ? Confidence.MEDIUM : Confidence.LOW);
+    Confidence conf = $hands >= 200 ? Confidence.HIGH
+                    : ($hands >= 50 ? Confidence.MEDIUM : Confidence.LOW);
     insert(new OpponentProfile($name, ProfileType.valueOf($type), conf));
+end
+
+rule "Classify unknown profile with no hands"
+    salience -20
+when
+    Player($name : name)
+    not PlayedHand(player == $name)
+    not OpponentProfile(player == $name)
+then
+    insert(new OpponentProfile($name, ProfileType.UNKNOWN, Confidence.LOW));
+end
+
+rule "Classify unknown profile with too few hands"
+    salience -20
+when
+    Player($name : name)
+    PlayerStat(player == $name, name == "HANDS", value < 30)
+    not OpponentProfile(player == $name)
+then
+    insert(new OpponentProfile($name, ProfileType.UNKNOWN, Confidence.LOW));
+end
+
+rule "Classify unknown profile when ranges do not match"
+    salience -30
+when
+    Player($name : name)
+    PlayerStat(player == $name, name == "HANDS", $hands : value, value >= 30)
+    not OpponentProfile(player == $name)
+then
+    Confidence conf = $hands >= 200 ? Confidence.HIGH
+                    : ($hands >= 50 ? Confidence.MEDIUM : Confidence.LOW);
+    insert(new OpponentProfile($name, ProfileType.UNKNOWN, conf));
 end
