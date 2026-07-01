@@ -11,7 +11,8 @@ public enum HandCategory {
     FLUSH(6),
     FULL_HOUSE(7),
     QUADS(8),
-    STRAIGHT_FLUSH(9);
+    STRAIGHT_FLUSH(9),
+    ROYAL_FLUSH(10);
 
     private final int strength;
 

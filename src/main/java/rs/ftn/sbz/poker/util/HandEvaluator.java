@@ -38,11 +38,13 @@ public final class HandEvaluator {
         }
 
         boolean flush = false;
+        boolean royalFlush = false;
         List<Integer> flushRanks = null;
         for (List<Integer> ranks : bySuit.values()) {
             if (ranks.size() >= 5) {
                 flush = true;
                 flushRanks = ranks;
+                royalFlush = royalFlush || hasRoyal(ranks);
             }
         }
 
@@ -70,6 +72,9 @@ public final class HandEvaluator {
         }
         int pairs = pairRanks.size();
 
+        if (royalFlush) {
+            return HandCategory.ROYAL_FLUSH;
+        }
         if (straightFlush) {
             return HandCategory.STRAIGHT_FLUSH;
         }
@@ -123,6 +128,14 @@ public final class HandEvaluator {
             }
         }
         return present[14] && present[5] && present[4] && present[3] && present[2];
+    }
+
+    private static boolean hasRoyal(List<Integer> ranks) {
+        return ranks.contains(14)
+                && ranks.contains(13)
+                && ranks.contains(12)
+                && ranks.contains(11)
+                && ranks.contains(10);
     }
 
     /** Da li dva najjaca para korisnika odgovaraju dvema najvisim kartama na board-u. */
