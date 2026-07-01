@@ -16,12 +16,19 @@
         <!-- Drools 10 cilja JDK 17; release=17 daje bajtkod koji radi i na novijim JDK (npr. 24) -->
         <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <spring-boot.version>3.4.1</spring-boot.version>
         <drools.version>10.2.0</drools.version>
         <junit.version>5.11.3</junit.version>
-        <slf4j.version>2.0.16</slf4j.version>
     </properties>
 
     <dependencies>
+        <!-- Aplikativni sloj: REST API iznad postojece Drools baze znanja -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+            <version>${spring-boot.version}</version>
+        </dependency>
+
         <!-- Drools runtime + DRL kompajler (bez executable model-a) -->
         <dependency>
             <groupId>org.drools</groupId>
@@ -39,13 +46,6 @@
             <groupId>org.drools</groupId>
             <artifactId>drools-mvel</artifactId>
             <version>${drools.version}</version>
-        </dependency>
-
-        <!-- Logovanje (Drools koristi SLF4J) -->
-        <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-simple</artifactId>
-            <version>${slf4j.version}</version>
         </dependency>
 
         <!-- Testovi -->
@@ -70,6 +70,11 @@
                         --add-opens java.base/java.util=ALL-UNNAMED
                     </argLine>
                 </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <version>${spring-boot.version}</version>
             </plugin>
         </plugins>
     </build>
