@@ -6,6 +6,8 @@ public class Action {
     private String player;
     private ActionType type;
     private double size;
+    /** Velicina pot-a pre ove akcije, koristi se za avg raise ratio. */
+    private double potBefore;
     private Street street;
     /** Da li je novac stavljen dobrovoljno (bitno za VPIP). */
     private boolean voluntary;
@@ -23,6 +25,11 @@ public class Action {
         this.size = size;
         this.street = street;
         this.voluntary = voluntary;
+    }
+
+    public Action(String player, ActionType type, double size, Street street, boolean voluntary, double potBefore) {
+        this(player, type, size, street, voluntary);
+        this.potBefore = potBefore;
     }
 
     public String getPlayer() {
@@ -47,6 +54,21 @@ public class Action {
 
     public void setSize(double size) {
         this.size = size;
+    }
+
+    public double getPotBefore() {
+        return potBefore;
+    }
+
+    public void setPotBefore(double potBefore) {
+        this.potBefore = potBefore;
+    }
+
+    public double getRaiseRatio() {
+        if (potBefore <= 0) {
+            return 0;
+        }
+        return size / potBefore;
     }
 
     public Street getStreet() {

@@ -52,6 +52,51 @@ then
     insert(new PlayerStat($name, "THREE_BET", (100.0 * $tb.intValue()) / $total.intValue()));
 end
 
+// Fold-to-3-bet % = % fold-ova kada se igrac suocio sa 3-bet-om
+rule "Compute fold-to-3-bet percentage"
+when
+    Player($name : name)
+    $faced : Number(intValue > 0) from accumulate(
+        $h : PlayedHand(player == $name, facedThreeBet == true),
+        count($h))
+    $folds : Number() from accumulate(
+        $f : PlayedHand(player == $name, facedThreeBet == true, foldedToThreeBet == true),
+        count($f))
+    not PlayerStat(player == $name, name == "FOLD_TO_THREE_BET")
+then
+    insert(new PlayerStat($name, "FOLD_TO_THREE_BET", (100.0 * $folds.intValue()) / $faced.intValue()));
+end
+
+// C-bet % = % continuation bet-ova kada je igrac imao priliku za c-bet
+rule "Compute c-bet percentage"
+when
+    Player($name : name)
+    $opportunities : Number(intValue > 0) from accumulate(
+        $h : PlayedHand(player == $name, continuationBetOpportunity == true),
+        count($h))
+    $cbets : Number() from accumulate(
+        $c : PlayedHand(player == $name, continuationBetOpportunity == true, continuationBet == true),
+        count($c))
+    not PlayerStat(player == $name, name == "C_BET")
+then
+    insert(new PlayerStat($name, "C_BET", (100.0 * $cbets.intValue()) / $opportunities.intValue()));
+end
+
+// WTSD % = % ruku koje su stigle do showdown-a
+rule "Compute WTSD percentage"
+when
+    Player($name : name)
+    $total : Number(intValue >= 10) from accumulate(
+        $h : PlayedHand(player == $name),
+        count($h))
+    $showdowns : Number() from accumulate(
+        $s : PlayedHand(player == $name, wentToShowdown == true),
+        count($s))
+    not PlayerStat(player == $name, name == "WTSD")
+then
+    insert(new PlayerStat($name, "WTSD", (100.0 * $showdowns.intValue()) / $total.intValue()));
+end
+
 // AF = (bet + raise) / call
 rule "Compute AF"
 when
@@ -65,6 +110,21 @@ when
     not PlayerStat(player == $name, name == "AF")
 then
     insert(new PlayerStat($name, "AF", ((double) $aggr.intValue()) / $calls.intValue()));
+end
+
+// Prosecna velicina raise-a u odnosu na pot pre akcije
+rule "Compute average raise ratio"
+when
+    Player($name : name)
+    Number(intValue > 0) from accumulate(
+        $r : Action(player == $name, type == ActionType.RAISE, potBefore > 0),
+        count($r))
+    $avg : Number() from accumulate(
+        $a : Action(player == $name, type == ActionType.RAISE, potBefore > 0),
+        average($a.getRaiseRatio()))
+    not PlayerStat(player == $name, name == "AVG_RAISE_RATIO")
+then
+    insert(new PlayerStat($name, "AVG_RAISE_RATIO", $avg.doubleValue()));
 end
 
 // Broj analiziranih ruku (za pouzdanost profila)

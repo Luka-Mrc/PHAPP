@@ -2,7 +2,8 @@ package rs.ftn.sbz.poker.model;
 
 /**
  * Jedna izracunata statistika protivnika, npr. ("Petar", "VPIP", 17.0).
- * Naziv statistike: VPIP, PFR, AF, THREE_BET, HANDS.
+ * Naziv statistike: VPIP, PFR, AF, THREE_BET, FOLD_TO_THREE_BET,
+ * C_BET, WTSD, AVG_RAISE_RATIO, HANDS.
  */
 public class PlayerStat {
 
