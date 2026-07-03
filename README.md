@@ -2,10 +2,11 @@
 
 Spring Boot REST aplikacija iznad Drools/KIE baze znanja za savetovanje poker
 odluka i profilisanje protivnika (predmet *Sistemi bazirani na znanju*).
-Projekat sadrži domenski model, `.drl` pravila, REST API i JUnit testove.
+Projekat sadrži domenski model, `.drl` pravila, REST API, v1 React UI i JUnit testove.
 
-PostgreSQL perzistencija i Angular/React frontend nisu implementirani; REST sloj
-prima trenutno stanje kroz JSON i vraća izvedene činjenice iz Drools sesije.
+REST sloj prima trenutno stanje kroz JSON i vraća izvedene činjenice iz Drools
+sesije. Dodatni `/api/app/*` sloj čuva UI sesije, run istoriju i strategy
+template-e kroz JPA/Flyway perzistenciju.
 
 ## Pokretanje
 
@@ -19,13 +20,26 @@ Health check:
 curl http://localhost:8080/api/advisor/health
 ```
 
+Frontend dev server:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Vite proxy prosleđuje `/api` pozive na `http://localhost:8080`.
+
 Testovi:
 
 ```bash
-mvn test
+JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 mvn test
+cd frontend && npm run build
 ```
 
 Zahteva JDK 17+ (testirano na JDK 24). Drools verzija: 10.2.0.
+Podrazumevana baza je lokalni H2 fajl u `.local/`; za PostgreSQL pokrenuti sa
+profilom `postgres` i `POKER_ADVISOR_DB_*` promenljivama.
 
 ## Struktura
 
@@ -70,6 +84,18 @@ cloud modu, `cepKB` u stream modu sa pseudo clock-om radi testiranja vremena).
 | `POST /api/advisor/profile` | Istorija ruku/akcija -> `PlayerStat` i `OpponentProfile` |
 | `POST /api/advisor/alerts` | CEP dogadjaji -> tilt/heater/cooler/bot/style-shift/bluff anomalija |
 | `GET /api/advisor/health` | Provera da aplikacija radi |
+
+UI workflow endpoint-i:
+
+| Endpoint | Namena |
+|----------|--------|
+| `GET/POST/PATCH/DELETE /api/app/sessions` | UI sesije |
+| `POST /api/app/runs/advice` | Preporuka + persistovan run + template override |
+| `POST /api/app/runs/profile` | Profilisanje + persistovan run |
+| `POST /api/app/runs/alerts` | CEP alerti + persistovan run |
+| `GET /api/app/runs` | Istorija run-ova |
+| `GET/POST/PATCH/DELETE /api/app/strategy-templates` | Kontrolisani sizing template-i |
+| `GET /api/app/reports/summary` | Agregat za dashboard/report |
 
 Primer preporuke:
 
