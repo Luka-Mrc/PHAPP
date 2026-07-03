@@ -3,3 +3,8 @@ target/
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+
+# Maven wrapper (namerno ne pratimo, drzi se samo lokalno)
+mvnw
+mvnw.cmd
+.mvn/

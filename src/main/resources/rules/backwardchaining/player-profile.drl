@@ -71,6 +71,23 @@ query isPlayerType(String pName, String pType)
 end
 
 // --- Pravilo koje pokrece backward chaining i ubacuje profil ---
+
+// MANIAC opsezi (VPIP>=35, PFR>=25, AF>=3.5) su uzi od LAG opsega, pa svaki
+// maniac zadovoljava i LAG upit. Vise salience daje prednost specificnijem
+// MANIAC profilu i cini klasifikaciju deterministickom.
+rule "Classify maniac before broader profiles"
+    salience 10
+when
+    Player($name : name)
+    isPlayerType($name, "MANIAC";)
+    PlayerStat(player == $name, name == "HANDS", $hands : value)
+    not OpponentProfile(player == $name)
+then
+    Confidence conf = $hands >= 200 ? Confidence.HIGH
+                    : ($hands >= 50 ? Confidence.MEDIUM : Confidence.LOW);
+    insert(new OpponentProfile($name, ProfileType.MANIAC, conf));
+end
+
 rule "Classify opponent profile"
 when
     Player($name : name)

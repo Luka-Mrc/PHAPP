@@ -22,12 +22,22 @@ import {
 } from 'lucide-react';
 import { api } from './api';
 import {
+  bluffCatchAdvice,
   botAlerts,
+  callingStationProfile,
+  dryValueAdvice,
+  fullReadAlerts,
   heaterAlerts,
+  heaterBotAlerts,
+  lagProfile,
+  maniacProfile,
   markoAdvice,
+  nitProfile,
   profileDemo,
+  semiBluffAdvice,
   styleShiftAlerts,
   tiltAlerts,
+  trapAdvice,
   weakAdvice
 } from './demo';
 import type {
@@ -67,6 +77,27 @@ const suits = [
 ];
 const allCards = suits.flatMap((suit) => ranks.map((rank) => `${rank}${suit.id}`));
 
+// 7 legendarnih poker igraca, sa profilom koji odgovara njihovom poznatom
+// stilu igre. Koristi se za auto-fill imena kada se dodaje protivnik u Hand
+// Advisoru. Izvori: PokerNews, WSOP.com, Wikipedia.
+type PokerLegend = { name: string; type: ProfileType };
+
+const pokerLegends: PokerLegend[] = [
+  { name: 'Doyle Brunson', type: 'LAG' },
+  { name: 'Phil Ivey', type: 'LAG' },
+  { name: 'Phil Hellmuth', type: 'TAG' },
+  { name: 'Daniel Negreanu', type: 'TAG' },
+  { name: 'Stu Ungar', type: 'MANIAC' },
+  { name: 'Johnny Chan', type: 'TAG' },
+  { name: 'Erik Seidel', type: 'TAG' }
+];
+
+function nextLegend(rows: { player: string }[]): PokerLegend {
+  const used = new Set(rows.map((row) => row.player));
+  return pokerLegends.find((legend) => !used.has(legend.name))
+    ?? pokerLegends[rows.length % pokerLegends.length];
+}
+
 const tablePositions = ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'LJ', 'HJ', 'CO'] as const;
 
 type TablePosition = typeof tablePositions[number];
@@ -83,8 +114,6 @@ type TablePlayer = {
   active?: boolean;
 };
 
-const visualBoard = ['2d', 'Kc', 'Ac', '6s', 'Ad'];
-
 const initialTablePlayers: TablePlayer[] = [
   { id: 'hero', position: 'BTN', name: 'Hero', stack: 101000, profile: 'UNKNOWN', cards: ['Ah', 'Kh'], status: 'WIN', action: 'Raise', active: true },
   { id: 'boss', position: 'SB', name: 'Boss lang', stack: 23010, profile: 'CALLING_STATION', action: 'Fold' },
@@ -100,6 +129,7 @@ function App() {
   const queryClient = useQueryClient();
   const [sessionId, setSessionId] = useState<string>('');
   const [tablePlayers, setTablePlayers] = useState<TablePlayer[]>(initialTablePlayers);
+  const [adviceRequest, setAdviceRequest] = useState<AdviceRequest>(markoAdvice());
   const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions });
   const health = useQuery({ queryKey: ['health'], queryFn: api.health, refetchInterval: 10_000 });
   const createSession = useMutation({
@@ -169,8 +199,8 @@ function App() {
         </header>
 
         <Routes>
-          <Route path="/" element={<HandAdvisor session={currentSession} />} />
-          <Route path="/visualizer" element={<TableVisualizer players={tablePlayers} />} />
+          <Route path="/" element={<HandAdvisor session={currentSession} request={adviceRequest} setRequest={setAdviceRequest} />} />
+          <Route path="/visualizer" element={<TableVisualizer request={adviceRequest} />} />
           <Route path="/profile" element={
             <OpponentProfiler
               session={currentSession}
@@ -197,9 +227,12 @@ function NavItem({ to, icon, label }: { to: string; icon: React.ReactNode; label
   );
 }
 
-function HandAdvisor({ session }: { session?: SessionResponse }) {
+function HandAdvisor({ session, request, setRequest }: {
+  session?: SessionResponse;
+  request: AdviceRequest;
+  setRequest: React.Dispatch<React.SetStateAction<AdviceRequest>>;
+}) {
   const queryClient = useQueryClient();
-  const [request, setRequest] = useState<AdviceRequest>(markoAdvice());
   const [result, setResult] = useState<AppRunResponse<AdviceResponse> | null>(null);
   const mutation = useMutation({
     mutationFn: () => api.runAdvice(session!.id, `${request.hero} ${request.street}`, request),
@@ -266,9 +299,15 @@ function HandAdvisor({ session }: { session?: SessionResponse }) {
           <ActionEditor rows={request.actions} onChange={(actionsRows) => setRequest({ ...request, actions: actionsRows })} />
           <OpponentProfilesEditor rows={request.opponentProfiles} onChange={(rows) => setRequest({ ...request, opponentProfiles: rows })} />
 
-          <div className="button-row">
-            <button type="button" onClick={() => setRequest(markoAdvice())}><Layers3 size={16} /> Marko/Petar</button>
+          <div className="preset-grid">
+            <button type="button" onClick={() => setRequest(markoAdvice())}><Layers3 size={16} /> Value raise</button>
+            <button type="button" onClick={() => setRequest(dryValueAdvice())}><Layers3 size={16} /> Value bet (dry)</button>
+            <button type="button" onClick={() => setRequest(semiBluffAdvice())}><Layers3 size={16} /> Semi-bluff</button>
+            <button type="button" onClick={() => setRequest(bluffCatchAdvice())}><Layers3 size={16} /> Bluff catch</button>
+            <button type="button" onClick={() => setRequest(trapAdvice())}><Layers3 size={16} /> Trap</button>
             <button type="button" onClick={() => setRequest(weakAdvice())}><Layers3 size={16} /> Fold spot</button>
+          </div>
+          <div className="button-row end">
             <button type="button" className="primary" disabled={!session || mutation.isPending} onClick={() => mutation.mutate()}>
               <Play size={16} /> Run
             </button>
@@ -319,8 +358,14 @@ function OpponentProfiler({ session, tablePlayers, onTablePlayersChange }: {
           <PlayedHandsEditor rows={request.playedHands} player={request.player} onChange={(rows) => setRequest({ ...request, playedHands: rows })} />
           <ActionEditor rows={request.actions} onChange={(rows) => setRequest({ ...request, actions: rows })} />
           <StatsEditor rows={request.playerStats} onChange={(rows) => setRequest({ ...request, playerStats: rows })} />
-          <div className="button-row">
-            <button type="button" onClick={() => setRequest(profileDemo())}><Layers3 size={16} /> TAG sample</button>
+          <div className="preset-grid">
+            <button type="button" onClick={() => setRequest(profileDemo())}><UserRound size={16} /> TAG</button>
+            <button type="button" onClick={() => setRequest(lagProfile())}><UserRound size={16} /> LAG</button>
+            <button type="button" onClick={() => setRequest(nitProfile())}><UserRound size={16} /> NIT</button>
+            <button type="button" onClick={() => setRequest(callingStationProfile())}><UserRound size={16} /> Calling station</button>
+            <button type="button" onClick={() => setRequest(maniacProfile())}><UserRound size={16} /> Maniac</button>
+          </div>
+          <div className="button-row end">
             <button type="button" className="primary" disabled={!session || mutation.isPending} onClick={() => mutation.mutate()}>
               <Play size={16} /> Run
             </button>
@@ -355,6 +400,8 @@ function RealtimeAlerts({ session }: { session?: SessionResponse }) {
             <button type="button" onClick={() => setRequest(tiltAlerts())}><AlertTriangle size={16} /> Tilt</button>
             <button type="button" onClick={() => setRequest(botAlerts())}><Bot size={16} /> Bot-like</button>
             <button type="button" onClick={() => setRequest(styleShiftAlerts())}><Clock3 size={16} /> Style shift</button>
+            <button type="button" onClick={() => setRequest(fullReadAlerts())}><Layers3 size={16} /> Kompletan sto</button>
+            <button type="button" onClick={() => setRequest(heaterBotAlerts())}><Bot size={16} /> Heater + bot</button>
           </div>
           <PotEventsEditor title="Wins" rows={request.wins} onChange={(wins) => setRequest({ ...request, wins })} />
           <PotEventsEditor title="Losses" rows={request.losses} onChange={(losses) => setRequest({ ...request, losses })} />
@@ -536,7 +583,81 @@ function ReportsView({ session }: { session?: SessionResponse }) {
   );
 }
 
-function TableVisualizer({ players }: { players: TablePlayer[] }) {
+type VisualSeat = {
+  id: string;
+  name: string;
+  position: string;
+  profile: string;
+  stack?: number;
+  cards?: string[];
+  action: string;
+  active: boolean;
+  dealer: boolean;
+};
+
+const positionTag: Record<string, string> = {
+  EARLY: 'EP',
+  MIDDLE: 'MP',
+  LATE: 'LP',
+  BUTTON: 'BTN',
+  BLINDS: 'BB'
+};
+
+function lastActionLabel(request: AdviceRequest, player: string): string {
+  const own = request.actions.filter((action) => action.player === player);
+  if (own.length === 0) return '';
+  const last = own.reduce((best, action) =>
+    streets.indexOf(action.street) >= streets.indexOf(best.street) ? action : best, own[0]);
+  return last.size > 0 ? `${last.type} ${formatNumber(last.size)}` : last.type;
+}
+
+function buildAdviceSeats(request: AdviceRequest): VisualSeat[] {
+  const heroName = request.hero.trim() || 'Hero';
+  const seats: VisualSeat[] = [{
+    id: 'hero',
+    name: heroName,
+    position: positionTag[request.position] ?? request.position,
+    profile: 'HERO',
+    stack: request.stack,
+    cards: request.holeCards,
+    action: lastActionLabel(request, heroName),
+    active: true,
+    dealer: request.position === 'BUTTON'
+  }];
+
+  const seen = new Set<string>([heroName]);
+  const order: string[] = [];
+  for (const profile of request.opponentProfiles) {
+    if (profile.player && !seen.has(profile.player)) {
+      seen.add(profile.player);
+      order.push(profile.player);
+    }
+  }
+  for (const action of request.actions) {
+    if (action.player && !seen.has(action.player)) {
+      seen.add(action.player);
+      order.push(action.player);
+    }
+  }
+
+  for (const name of order) {
+    const profile = request.opponentProfiles.find((row) => row.player === name)?.type ?? 'UNKNOWN';
+    const action = lastActionLabel(request, name);
+    seats.push({
+      id: name,
+      name,
+      position: tablePositions[seats.length] ?? '',
+      profile,
+      action,
+      active: action.length > 0,
+      dealer: false
+    });
+  }
+  return seats.slice(0, 8);
+}
+
+function TableVisualizer({ request }: { request: AdviceRequest }) {
+  const seats = buildAdviceSeats(request);
   return (
     <section className="workspace visualizer-workspace">
       <div className="panel visualizer-panel">
@@ -545,17 +666,19 @@ function TableVisualizer({ players }: { players: TablePlayer[] }) {
           <div className="poker-table-stage">
             <div className="poker-table">
               <div className="table-center">
-                <div className="pot-badge">Total Pot: 114,000</div>
+                <div className="pot-badge">Total Pot: {formatNumber(request.pot)}</div>
                 <div className="board-cards">
-                  {visualBoard.map((card) => <PlayingCard key={card} card={card} />)}
+                  {request.boardCards.length > 0
+                    ? request.boardCards.map((card) => <PlayingCard key={card} card={card} />)
+                    : <div className="board-empty">Preflop</div>}
                 </div>
-                <div className="street-badge">RIVER</div>
+                <div className="street-badge">{request.street}</div>
               </div>
             </div>
 
-            {players.slice(0, 8).map((seat) => (
-              <div className={`visual-seat seat-${tablePositions.indexOf(seat.position)} ${seat.active ? 'active' : ''}`} key={seat.id}>
-                {seat.cards ? (
+            {seats.map((seat, index) => (
+              <div className={`visual-seat seat-${index} ${seat.active ? 'active' : ''}`} key={seat.id}>
+                {seat.cards && seat.cards.length > 0 ? (
                   <div className="seat-cards">
                     {seat.cards.map((card) => <PlayingCard key={card} card={card} compact />)}
                   </div>
@@ -565,12 +688,15 @@ function TableVisualizer({ players }: { players: TablePlayer[] }) {
                   <div className="seat-info">
                     <div className="seat-line">
                       <strong>{seat.name || '-'}</strong>
-                      <span>{seat.position}</span>
+                      {seat.position ? <span>{seat.position}</span> : null}
                     </div>
-                    <div className="seat-stack">${formatNumber(seat.stack)}</div>
-                    <div className="seat-action">{seat.status || seat.action || seat.profile}</div>
+                    <div className="seat-meta">
+                      <span className="seat-profile">{seat.profile}</span>
+                      {seat.stack != null ? <span className="seat-stack">${formatNumber(seat.stack)}</span> : null}
+                    </div>
+                    {seat.action ? <div className="seat-action">{seat.action}</div> : null}
                   </div>
-                  {seat.position === 'BTN' ? <div className="dealer-chip">D</div> : null}
+                  {seat.dealer ? <div className="dealer-chip">D</div> : null}
                 </div>
               </div>
             ))}
@@ -588,14 +714,15 @@ function TablePlayersEditor({ players, onChange, onSelect }: {
 }) {
   const addPlayer = () => {
     if (players.length >= 8) return;
+    const legend = nextLegend(players.map((player) => ({ player: player.name })));
     onChange([
       ...players,
       {
         id: `player-${Date.now()}`,
         position: nextFreePosition(players),
-        name: `Player ${players.length + 1}`,
+        name: legend.name,
         stack: 10000,
-        profile: 'UNKNOWN',
+        profile: legend.type,
         action: 'Waiting'
       }
     ]);
@@ -721,7 +848,13 @@ function OpponentProfilesEditor({ rows, onChange }: {
   onChange: (rows: AdviceRequest['opponentProfiles']) => void;
 }) {
   return (
-    <EditorBlock title="Opponent profiles" onAdd={() => onChange([...rows, { player: 'Villain', type: 'TAG', confidence: 'HIGH' }])}>
+    <EditorBlock
+      title="Opponent profiles"
+      onAdd={() => {
+        const legend = nextLegend(rows);
+        onChange([...rows, { player: legend.name, type: legend.type, confidence: 'HIGH' }]);
+      }}
+    >
       <div className="table-scroll">
         <table>
           <thead><tr><th>Player</th><th>Type</th><th>Confidence</th><th /></tr></thead>
