@@ -1,8 +1,5 @@
 target/
-*.class
-.idea/
-*.iml
-.vscode/
-.settings/
-.classpath
-.project
+.local/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
