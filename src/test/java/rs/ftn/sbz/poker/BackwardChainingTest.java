@@ -47,14 +47,14 @@ class BackwardChainingTest {
     }
 
     @Test
-    @DisplayName("Tight i pasivan igrac -> NIT")
+    @DisplayName("Tight i pasivan igrac sa 200 ruku -> NIT, HIGH")
     void classifiesNit() {
         insertStats("Mika", 8, 4, 1.0, 200);
         session.fireAllRules();
 
         OpponentProfile profile = first(session, OpponentProfile.class);
         assertEquals(ProfileType.NIT, profile.getType());
-        assertEquals(Confidence.MEDIUM, profile.getConfidence());
+        assertEquals(Confidence.HIGH, profile.getConfidence());
     }
 
     @Test
