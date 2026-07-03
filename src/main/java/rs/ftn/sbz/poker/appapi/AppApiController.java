@@ -60,12 +60,12 @@ public class AppApiController {
     }
 
     @PatchMapping("/sessions/{id}")
-    public SessionResponse updateSession(@PathVariable String id, @RequestBody SessionRequest request) {
+    public SessionResponse updateSession(@PathVariable("id") String id, @RequestBody SessionRequest request) {
         return sessionService.update(id, request);
     }
 
     @DeleteMapping("/sessions/{id}")
-    public ResponseEntity<Void> deleteSession(@PathVariable String id) {
+    public ResponseEntity<Void> deleteSession(@PathVariable("id") String id) {
         sessionService.delete(id);
         return ResponseEntity.noContent().build();
     }
@@ -86,19 +86,19 @@ public class AppApiController {
     }
 
     @GetMapping("/runs")
-    public List<AppRunResponse> runs(@RequestParam(required = false) String sessionId,
-                                     @RequestParam(required = false) AppRunType type,
-                                     @RequestParam(defaultValue = "50") int limit) {
+    public List<AppRunResponse> runs(@RequestParam(name = "sessionId", required = false) String sessionId,
+                                     @RequestParam(name = "type", required = false) AppRunType type,
+                                     @RequestParam(name = "limit", defaultValue = "50") int limit) {
         return workflowService.listRuns(sessionId, type, limit);
     }
 
     @GetMapping("/runs/{id}")
-    public AppRunResponse run(@PathVariable String id) {
+    public AppRunResponse run(@PathVariable("id") String id) {
         return workflowService.getRun(id);
     }
 
     @DeleteMapping("/runs/{id}")
-    public ResponseEntity<Void> deleteRun(@PathVariable String id) {
+    public ResponseEntity<Void> deleteRun(@PathVariable("id") String id) {
         workflowService.deleteRun(id);
         return ResponseEntity.noContent().build();
     }
@@ -114,19 +114,19 @@ public class AppApiController {
     }
 
     @PatchMapping("/strategy-templates/{id}")
-    public StrategyTemplateResponse updateTemplate(@PathVariable String id,
+    public StrategyTemplateResponse updateTemplate(@PathVariable("id") String id,
                                                    @RequestBody StrategyTemplateRequest request) {
         return templateService.update(id, request);
     }
 
     @DeleteMapping("/strategy-templates/{id}")
-    public ResponseEntity<Void> deleteTemplate(@PathVariable String id) {
+    public ResponseEntity<Void> deleteTemplate(@PathVariable("id") String id) {
         templateService.delete(id);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/reports/summary")
-    public ReportSummaryResponse summary(@RequestParam(required = false) String sessionId) {
+    public ReportSummaryResponse summary(@RequestParam(name = "sessionId", required = false) String sessionId) {
         return reportService.summary(sessionId);
     }
 

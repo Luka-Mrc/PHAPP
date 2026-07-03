@@ -40,6 +40,7 @@ import type {
   PlayedHandRequest,
   PlayerActionEventRequest,
   PlayerStatRequest,
+  ProfileType,
   PotEventRequest,
   ProfileRequest,
   ProfileResponse,
@@ -66,9 +67,39 @@ const suits = [
 ];
 const allCards = suits.flatMap((suit) => ranks.map((rank) => `${rank}${suit.id}`));
 
+const tablePositions = ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'LJ', 'HJ', 'CO'] as const;
+
+type TablePosition = typeof tablePositions[number];
+
+type TablePlayer = {
+  id: string;
+  position: TablePosition;
+  name: string;
+  stack: number;
+  profile: ProfileType;
+  cards?: string[];
+  action?: string;
+  status?: string;
+  active?: boolean;
+};
+
+const visualBoard = ['2d', 'Kc', 'Ac', '6s', 'Ad'];
+
+const initialTablePlayers: TablePlayer[] = [
+  { id: 'hero', position: 'BTN', name: 'Hero', stack: 101000, profile: 'UNKNOWN', cards: ['Ah', 'Kh'], status: 'WIN', action: 'Raise', active: true },
+  { id: 'boss', position: 'SB', name: 'Boss lang', stack: 23010, profile: 'CALLING_STATION', action: 'Fold' },
+  { id: 'mark', position: 'BB', name: 'Mark92', stack: 10168, profile: 'NIT', action: 'Check' },
+  { id: 'petar', position: 'UTG', name: 'Petar', stack: 16420, profile: 'TAG', cards: ['Kd', 'Ks'], action: 'Call', active: true },
+  { id: 'milan', position: 'UTG+1', name: 'Milan', stack: 17000, profile: 'LAG', action: 'Fold' },
+  { id: 'rapp', position: 'LJ', name: 'rappdo11', stack: 8000, profile: 'UNKNOWN', action: 'Call' },
+  { id: 'ana', position: 'HJ', name: 'Ana', stack: 19300, profile: 'UNKNOWN', action: 'Fold' },
+  { id: 'luka', position: 'CO', name: 'Luka', stack: 14900, profile: 'MANIAC', action: 'Bet' }
+];
+
 function App() {
   const queryClient = useQueryClient();
   const [sessionId, setSessionId] = useState<string>('');
+  const [tablePlayers, setTablePlayers] = useState<TablePlayer[]>(initialTablePlayers);
   const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions });
   const health = useQuery({ queryKey: ['health'], queryFn: api.health, refetchInterval: 10_000 });
   const createSession = useMutation({
@@ -102,6 +133,7 @@ function App() {
         </div>
         <nav className="nav">
           <NavItem to="/" icon={<Brain size={18} />} label="Hand Advisor" />
+          <NavItem to="/visualizer" icon={<Layers3 size={18} />} label="Visualizer" />
           <NavItem to="/profile" icon={<UserRound size={18} />} label="Profiler" />
           <NavItem to="/alerts" icon={<AlertTriangle size={18} />} label="Alerts" />
           <NavItem to="/history" icon={<History size={18} />} label="History" />
@@ -138,7 +170,14 @@ function App() {
 
         <Routes>
           <Route path="/" element={<HandAdvisor session={currentSession} />} />
-          <Route path="/profile" element={<OpponentProfiler session={currentSession} />} />
+          <Route path="/visualizer" element={<TableVisualizer players={tablePlayers} />} />
+          <Route path="/profile" element={
+            <OpponentProfiler
+              session={currentSession}
+              tablePlayers={tablePlayers}
+              onTablePlayersChange={setTablePlayers}
+            />
+          } />
           <Route path="/alerts" element={<RealtimeAlerts session={currentSession} />} />
           <Route path="/history" element={<HistoryView session={currentSession} />} />
           <Route path="/templates" element={<TemplatesView />} />
@@ -243,7 +282,11 @@ function HandAdvisor({ session }: { session?: SessionResponse }) {
   );
 }
 
-function OpponentProfiler({ session }: { session?: SessionResponse }) {
+function OpponentProfiler({ session, tablePlayers, onTablePlayersChange }: {
+  session?: SessionResponse;
+  tablePlayers: TablePlayer[];
+  onTablePlayersChange: (players: TablePlayer[]) => void;
+}) {
   const queryClient = useQueryClient();
   const [request, setRequest] = useState<ProfileRequest>(profileDemo());
   const [result, setResult] = useState<AppRunResponse<ProfileResponse> | null>(null);
@@ -260,6 +303,11 @@ function OpponentProfiler({ session }: { session?: SessionResponse }) {
       <div className="workspace-grid two">
         <div className="panel">
           <PanelTitle icon={<UserRound size={18} />} title="Opponent Profiler" />
+          <TablePlayersEditor
+            players={tablePlayers}
+            onChange={onTablePlayersChange}
+            onSelect={(player) => setRequest({ ...request, player: player.name })}
+          />
           <div className="form-grid compact">
             <Field label="Player">
               <input value={request.player} onChange={(event) => setRequest({ ...request, player: event.target.value })} />
@@ -485,6 +533,119 @@ function ReportsView({ session }: { session?: SessionResponse }) {
         )}
       </div>
     </section>
+  );
+}
+
+function TableVisualizer({ players }: { players: TablePlayer[] }) {
+  return (
+    <section className="workspace visualizer-workspace">
+      <div className="panel visualizer-panel">
+        <PanelTitle icon={<Layers3 size={18} />} title="Table Visualizer" />
+        <div className="visualizer-scroll">
+          <div className="poker-table-stage">
+            <div className="poker-table">
+              <div className="table-center">
+                <div className="pot-badge">Total Pot: 114,000</div>
+                <div className="board-cards">
+                  {visualBoard.map((card) => <PlayingCard key={card} card={card} />)}
+                </div>
+                <div className="street-badge">RIVER</div>
+              </div>
+            </div>
+
+            {players.slice(0, 8).map((seat) => (
+              <div className={`visual-seat seat-${tablePositions.indexOf(seat.position)} ${seat.active ? 'active' : ''}`} key={seat.id}>
+                {seat.cards ? (
+                  <div className="seat-cards">
+                    {seat.cards.map((card) => <PlayingCard key={card} card={card} compact />)}
+                  </div>
+                ) : null}
+                <div className="seat-body">
+                  <div className="seat-avatar">{seatInitials(seat.name)}</div>
+                  <div className="seat-info">
+                    <div className="seat-line">
+                      <strong>{seat.name || '-'}</strong>
+                      <span>{seat.position}</span>
+                    </div>
+                    <div className="seat-stack">${formatNumber(seat.stack)}</div>
+                    <div className="seat-action">{seat.status || seat.action || seat.profile}</div>
+                  </div>
+                  {seat.position === 'BTN' ? <div className="dealer-chip">D</div> : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function TablePlayersEditor({ players, onChange, onSelect }: {
+  players: TablePlayer[];
+  onChange: (players: TablePlayer[]) => void;
+  onSelect: (player: TablePlayer) => void;
+}) {
+  const addPlayer = () => {
+    if (players.length >= 8) return;
+    onChange([
+      ...players,
+      {
+        id: `player-${Date.now()}`,
+        position: nextFreePosition(players),
+        name: `Player ${players.length + 1}`,
+        stack: 10000,
+        profile: 'UNKNOWN',
+        action: 'Waiting'
+      }
+    ]);
+  };
+
+  return (
+    <div className="editor-block">
+      <div className="editor-header">
+        <h3>Table players</h3>
+        <div className="editor-tools">
+          <span>{players.length}/8</span>
+          <button type="button" className="icon-button" title="Add" disabled={players.length >= 8} onClick={addPlayer}>
+            <Plus size={16} />
+          </button>
+        </div>
+      </div>
+      <div className="table-scroll short">
+        <table>
+          <thead><tr><th>Pos</th><th>Player</th><th>Stack</th><th>Profile</th><th>Active</th><th /></tr></thead>
+          <tbody>
+            {players.map((row, index) => (
+              <tr key={row.id}>
+                <td><Select value={row.position} values={tablePositions} onChange={(position) => updateRow(players, index, { position }, onChange)} /></td>
+                <td><input value={row.name} onChange={(event) => updateRow(players, index, { name: event.target.value }, onChange)} /></td>
+                <td><NumberInput value={row.stack} onChange={(stack) => updateRow(players, index, { stack }, onChange)} /></td>
+                <td><Select value={row.profile} values={profiles} onChange={(profile) => updateRow(players, index, { profile }, onChange)} /></td>
+                <td><input type="checkbox" checked={Boolean(row.active)} onChange={(event) => updateRow(players, index, { active: event.target.checked }, onChange)} /></td>
+                <td>
+                  <div className="row-actions">
+                    <button type="button" onClick={() => onSelect(row)}>Use</button>
+                    <RemoveButton onClick={() => onChange(players.filter((_, rowIndex) => rowIndex !== index))} />
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function PlayingCard({ card, compact = false }: { card: string; compact?: boolean }) {
+  const rank = card.slice(0, -1).toUpperCase();
+  const suit = card.slice(-1).toUpperCase();
+  return (
+    <div className={`playing-card ${compact ? 'compact' : ''} ${isRed(card) ? 'red' : ''}`}>
+      <strong>{rank}</strong>
+      <span>{suit}</span>
+    </div>
   );
 }
 
@@ -955,8 +1116,22 @@ function boardLimit(street: AdviceRequest['street']) {
   return 5;
 }
 
+function nextFreePosition(players: TablePlayer[]) {
+  const used = new Set(players.map((player) => player.position));
+  return tablePositions.find((position) => !used.has(position)) ?? tablePositions[players.length % tablePositions.length];
+}
+
 function isRed(card: string) {
   return card.endsWith('h') || card.endsWith('d');
+}
+
+function seatInitials(player: string) {
+  return player
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('');
 }
 
 function formatNumber(value: number) {
